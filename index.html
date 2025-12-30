@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台灣遊蕩犬分析</title>
+    <!-- 引入 Leaflet 地圖 CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- 引入 Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: "Microsoft JhengHei", sans-serif; line-height: 1.6; margin: 0; padding: 20px; background-color: #f4f4f4; }
+        .container { max-width: 1000px; margin: auto; background: white; padding: 30px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        h1 { color: #2c3e50; text-align: center; }
+        .author { text-align: center; color: #7f8c8d; margin-bottom: 20px; }
+        .intro { background: #eef2f3; padding: 20px; border-radius: 8px; margin-bottom: 30px; }
+        #map { height: 500px; width: 100%; border-radius: 8px; margin-bottom: 10px; }
+        .analysis-box { background: #fff3e0; padding: 15px; border-left: 5px solid #ff9800; margin-bottom: 40px; }
+        .chart-container { position: relative; height: 600px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>台灣遊蕩犬分析</h1>
+    <div class="author">作者：陳郁晴</div>
+
+    <div class="intro">
+        <strong>前言：</strong><br>
+        本網頁旨在探討 113 年台灣遊蕩犬的空間分布與人口密度關係，具有提升大眾對流浪動物議題關注、輔助政府精準投放節育與管理資源的社會價值 [1, 2]。透過數據視覺化，我們能更直觀地理解各縣市動保壓力。資料來源取自農業部動物保護資訊網之「113年各縣市遊蕩犬估計數調查結果」，人口數則採內政部 112 年 12 月統計數據 [1, 2]。
+    </div>
+
+    <h2>互動式地圖：各縣市遊蕩犬估計數</h2>
+    <div id="map"></div>
+    <div class="analysis-box">
+        <strong>關鍵數字分析：</strong><br>
+        全國遊蕩犬總數估計為 141,584 隻 [2]。數量最集中的區域為臺南市（19,990 隻）與嘉義縣（16,944 隻），顯示中南部農業大縣面臨較高的遊蕩犬族群壓力，需強化源頭管理與結紮政策 [1, 2]。
+    </div>
+
+    <h2>互動式橫條圖：每百人遊蕩犬數</h2>
+    <div class="chart-container">
+        <canvas id="ratioChart"></canvas>
+    </div>
+    <div class="analysis-box">
+        <strong>關鍵數字分析：</strong><br>
+        以每百人比例觀察，臺東縣（4.04）與嘉義縣（3.50）位居前二，遠高於全國平均（0.605）[2]。相對地，臺北市比例僅 0.08，顯示都會化程度與犬隻分布比例呈明顯反比關係 [1, 2]。
+    </div>
+</div>
+
+<!-- 引入 Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    // 來源數據 [1, 2]
+    const rawData = [
+        {name: "新北市", count: 9982, ratio: 0.25, lat: 24.91, lng: 121.55},
+        {name: "臺北市", count: 1908, ratio: 0.08, lat: 25.03, lng: 121.56},
+        {name: "臺中市", count: 8542, ratio: 0.30, lat: 24.14, lng: 120.67},
+        {name: "臺南市", count: 19990, ratio: 1.07, lat: 22.99, lng: 120.21},
+        {name: "高雄市", count: 10200, ratio: 0.37, lat: 22.62, lng: 120.31},
+        {name: "桃園市", count: 7893, ratio: 0.34, lat: 24.99, lng: 121.30},
+        {name: "嘉義縣", count: 16944, ratio: 3.50, lat: 23.45, lng: 120.25},
+        {name: "臺東縣", count: 8551, ratio: 4.04, lat: 22.75, lng: 121.14},
+        {name: "屏東縣", count: 10024, ratio: 1.26, lat: 22.67, lng: 120.48},
+        {name: "南投縣", count: 9644, ratio: 2.02, lat: 23.91, lng: 120.68},
+        {name: "彰化縣", count: 9313, ratio: 0.75, lat: 24.05, lng: 120.51},
+        {name: "苗栗縣", count: 7403, ratio: 1.38, lat: 24.56, lng: 120.81},
+        {name: "花蓮縣", count: 6983, ratio: 2.20, lat: 23.97, lng: 121.60}
+        // ... 其他縣市可依此格式補齊
+    ];
+
+    // 初始化地圖
+    const map = L.map('map').setView([23.7, 121], 7);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+    function getColor(d) {
+        return d > 15000 ? '#bd0026' : d > 10000 ? '#f03b20' : d > 5000 ? '#fd8d3c' : '#fecc5c';
+    }
+
+    rawData.forEach(city => {
+        L.circleMarker([city.lat, city.lng], {
+            radius: city.count / 1000 + 5,
+            fillColor: getColor(city.count),
+            color: "#000", weight: 1, opacity: 1, fillOpacity: 0.8
+        }).addTo(map).bindPopup(`<b>${city.name}</b><br>遊蕩犬估計數：${city.count}<br>每百人比例：${city.ratio}`);
+    });
+
+    // 橫條圖數據排序 [2]
+    const sortedData = [...rawData].sort((a, b) => b.ratio - a.ratio);
+
+    new Chart(document.getElementById('ratioChart'), {
+        type: 'bar',
+        data: {
+            labels: sortedData.map(d => d.name),
+            datasets: [{
+                label: '每百人遊蕩犬數',
+                data: sortedData.map(d => d.ratio),
+                backgroundColor: sortedData.map(d => getColor(d.count))
+            }]
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { tooltip: { enabled: true } }
+        }
+    });
+</script>
+
+</body>
+</html>
